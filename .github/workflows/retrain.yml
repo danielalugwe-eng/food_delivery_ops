@@ -1,0 +1,67 @@
+name: MLOps — Scheduled Drift Check & Retrain
+
+on:
+  schedule:
+    - cron: "0 3 * * *"   # 03:00 UTC daily
+  workflow_dispatch:
+    inputs:
+      psi_threshold:
+        description: "PSI drift threshold (default 0.2)"
+        required: false
+        default: "0.2"
+
+env:
+  PYTHON_VERSION: "3.11"
+  ARTIFACT_PATH: artifacts/scheduled_bundle.joblib
+
+jobs:
+  drift-check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install uv
+        run: pip install uv
+
+      - name: Install dependencies
+        run: uv pip install --system -e ".[dev]"
+
+      - name: Download latest artifacts from S3
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          aws s3 cp s3://${{ vars.ARTIFACT_BUCKET }}/latest/ artifacts/ --recursive
+          aws s3 cp s3://${{ vars.DATA_BUCKET }}/reference/ data/reference/ --recursive
+          aws s3 cp s3://${{ vars.DATA_BUCKET }}/current/ data/current/ --recursive
+
+      - name: Run drift check & conditional retrain
+        env:
+          PSI_THRESHOLD: ${{ github.event.inputs.psi_threshold || '0.2' }}
+          PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+        run: |
+          python -m food_delivery_ops.retrain_trigger \
+            --bundle artifacts/latest_bundle.joblib \
+            --reference data/reference/reference.csv \
+            --current data/current/current.csv \
+            --out ${{ env.ARTIFACT_PATH }} \
+            --psi-threshold $PSI_THRESHOLD
+
+      - name: Upload retrained artifact to S3
+        if: success()
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          aws s3 sync artifacts/ s3://${{ vars.ARTIFACT_BUCKET }}/latest/ \
+            --exclude "*" --include "scheduled_bundle*"

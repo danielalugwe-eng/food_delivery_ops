@@ -1,0 +1,16 @@
+name: food_delivery_ops_analytics
+version: 1.0.0
+config-version: 2
+
+profile: food_delivery_ops
+
+model-paths: ["models"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  food_delivery_ops_analytics:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

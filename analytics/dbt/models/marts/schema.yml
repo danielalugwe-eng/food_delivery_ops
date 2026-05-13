@@ -1,0 +1,15 @@
+version: 2
+
+models:
+  - name: delivery_kpis
+    description: Delivery command center KPI rollup.
+    columns:
+      - name: total_orders
+        tests:
+          - not_null
+      - name: avg_delivery_time
+        tests:
+          - not_null
+      - name: cancellation_rate
+        tests:
+          - not_null

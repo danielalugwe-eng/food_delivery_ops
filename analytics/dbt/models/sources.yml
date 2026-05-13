@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: raw
+    database: food_delivery_ops
+    schema: raw
+    tables:
+      - name: food_delivery_analytics_cleaned
+        description: Raw Kaggle food delivery dataset loaded into the warehouse.
